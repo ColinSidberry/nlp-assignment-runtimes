@@ -1,0 +1,19 @@
+services:
+  assignment-1-runtime:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: assignment-1-runtime:latest
+    container_name: assignment-1-bayes
+    ports:
+      - "8888:8888"
+    volumes:
+      # Mount nginx config for hot reload (restart container to apply changes)
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8888/api/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s

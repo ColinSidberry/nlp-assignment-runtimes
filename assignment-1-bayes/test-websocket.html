@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebSocket Test</title>
+    <style>
+        body { font-family: monospace; padding: 20px; background: #1e1e1e; color: #fff; }
+        #log { background: #2d2d2d; padding: 15px; border-radius: 5px; margin-top: 20px; max-height: 400px; overflow-y: auto; }
+        .success { color: #4caf50; }
+        .error { color: #f44336; }
+        .info { color: #2196f3; }
+        button { padding: 10px 20px; margin: 5px; background: #4caf50; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        button:hover { background: #45a049; }
+        input { padding: 8px; margin: 5px; background: #2d2d2d; color: white; border: 1px solid #444; border-radius: 3px; width: 400px; }
+    </style>
+</head>
+<body>
+    <h1>Jupyter Kernel Gateway WebSocket Test</h1>
+
+    <div>
+        <h3>Step 1: Get Kernel ID</h3>
+        <button onclick="getSessions()">Get Active Sessions</button>
+        <div id="sessions"></div>
+    </div>
+
+    <div>
+        <h3>Step 2: Connect to Kernel</h3>
+        <input type="text" id="kernelId" placeholder="Paste kernel ID here">
+        <button onclick="connectWebSocket()">Connect WebSocket</button>
+    </div>
+
+    <div id="log"></div>
+
+    <script>
+        let ws = null;
+        const log = document.getElementById('log');
+
+        function addLog(message, className = 'info') {
+            const p = document.createElement('p');
+            p.className = className;
+            p.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            log.appendChild(p);
+            log.scrollTop = log.scrollHeight;
+        }
+
+        async function getSessions() {
+            try {
+                addLog('Fetching sessions from http://localhost:8888/api/sessions', 'info');
+                const response = await fetch('http://localhost:8888/api/sessions');
+                const sessions = await response.json();
+
+                addLog(`Found ${sessions.length} session(s)`, 'success');
+
+                const sessionsDiv = document.getElementById('sessions');
+                sessionsDiv.innerHTML = sessions.map(s => `
+                    <div style="background:#2d2d2d;padding:10px;margin:10px 0;border-radius:5px;">
+                        <strong>Session ID:</strong> ${s.id}<br>
+                        <strong>Kernel ID:</strong> ${s.kernel.id}<br>
+                        <strong>Kernel State:</strong> ${s.kernel.execution_state}<br>
+                        <button onclick="document.getElementById('kernelId').value='${s.kernel.id}'">Use This Kernel</button>
+                    </div>
+                `).join('');
+            } catch (err) {
+                addLog(`Error: ${err.message}`, 'error');
+            }
+        }
+
+        function connectWebSocket() {
+            const kernelId = document.getElementById('kernelId').value.trim();
+            if (!kernelId) {
+                addLog('Please enter a kernel ID', 'error');
+                return;
+            }
+
+            if (ws) {
+                addLog('Closing previous WebSocket connection...', 'info');
+                ws.close();
+            }
+
+            const wsUrl = `ws://localhost:8888/api/kernels/${kernelId}/channels`;
+            addLog(`Connecting to: ${wsUrl}`, 'info');
+
+            try {
+                ws = new WebSocket(wsUrl);
+
+                ws.onopen = () => {
+                    addLog('✅ WebSocket connected successfully!', 'success');
+                    addLog('Kernel is ready for communication', 'success');
+                };
+
+                ws.onmessage = (event) => {
+                    addLog(`📩 Received: ${event.data}`, 'info');
+                };
+
+                ws.onerror = (error) => {
+                    addLog(`❌ WebSocket error: ${JSON.stringify(error)}`, 'error');
+                };
+
+                ws.onclose = (event) => {
+                    addLog(`🔌 WebSocket closed. Code: ${event.code}, Reason: ${event.reason || 'none'}`, 'info');
+                };
+            } catch (err) {
+                addLog(`Error creating WebSocket: ${err.message}`, 'error');
+            }
+        }
+
+        // Auto-load sessions on page load
+        window.addEventListener('load', getSessions);
+    </script>
+</body>
+</html>
